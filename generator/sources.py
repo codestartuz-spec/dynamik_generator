@@ -4,7 +4,7 @@ import config
 import specs
 from progress import files_fraction
 from schema import open_table, to_datetime, norm
-from xlsx_reader import meter_key, col_to_index
+from xlsx_reader import meter_key, col_to_index, iter_rows
 
 
 def load_direct_meters(path, log=print):
@@ -21,6 +21,67 @@ def load_direct_meters(path, log=print):
         if key:
             result.add(key)
     return result
+
+
+def _to_days(v):
+    """M ustunidagi qiymat -> butun kunlar soni; son bo'lmasa None (sarlavha va bo'sh qatorlar shunday o'tkazib yuboriladi)."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        f = float(v)
+    elif isinstance(v, str):
+        try:
+            f = float(v.strip().replace(",", "."))
+        except ValueError:
+            return None
+    else:
+        return None
+    if f != f or f < 0 or f != int(f):
+        return None
+    return int(f)
+
+
+def load_no_meter_days(path, log=print):
+    """
+    NoMeterData fayli: ({hisoblagich raqami: oxirgi obxoddan beri o'tgan kunlar}, ma'lumot).
+    Ustunlar SARLAVHA bo'yicha emas, JOYLASHUV bo'yicha olinadi: hisoblagich raqami - config.NOMETER_METER_COL (I),
+    kunlar - config.NOMETER_DAYS_COL (M). Sarlavha / sarlavhadan oldingi qatorlar M ustunida son bo'lmagani
+    uchun o'zi o'tkazib yuboriladi. Ustunlar siljib ketgan bo'lsa (M da son yo'q) aniq xato bilan to'xtaydi.
+    Bir hisoblagich ikki marta uchrasa, kichigi (eng yangi obxod) olinadi.
+    """
+    mcol, dcol = config.NOMETER_METER_COL, config.NOMETER_DAYS_COL
+    result = {}
+    good = bad = dup = too_big = 0
+    first_row = None
+    for rnum, cells in iter_rows(path, {mcol, dcol}):
+        key = meter_key(cells.get(mcol))
+        if not key:
+            continue
+        days = _to_days(cells.get(dcol))
+        if days is None:
+            bad += 1                      # sarlavha qatori yoki M da son yo'q
+            continue
+        if days > config.NOMETER_MAX_DAYS:
+            too_big += 1
+            continue
+        good += 1
+        if first_row is None:
+            first_row = rnum
+        old = result.get(key)
+        if old is not None:
+            dup += 1
+            if old <= days:
+                continue
+        result[key] = days
+    if good == 0 or bad > 5 + good // 100:
+        raise ValueError(
+            "%s: NoMeterData hisoboti kutilgandek emas: %s ustunda hisoblagich raqami va %s ustunda kunlar soni "
+            "topilmadi (mos qator: %d, mos emas: %d). Hisobot ustunlari tartibi o'zgargan bo'lishi mumkin."
+            % (path.name, mcol, dcol, good, bad))
+    info = {"rows": good, "unique": len(result), "duplicates": dup, "too_big": too_big,
+            "skipped": bad, "first_row": first_row,
+            "min": min(result.values()), "max": max(result.values())}
+    return result, info
 
 
 def _value_after_label(preface, labels):

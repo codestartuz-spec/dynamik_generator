@@ -18,6 +18,7 @@ INPUTS = [
     ("archive", "Meter Archive Details", "details"),
     ("metering", "MeteringDevicesReport", "details"),
     ("direct", "DirectMeter", "details"),
+    ("nometer", "NoMeterData", "details"),
     ("area", "AreaInformationReport", "area"),
     ("comm", "CommissioningStatus", "area"),
     ("online", "Online_Device_Monitroing_Report", "area"),
@@ -42,7 +43,7 @@ def scan_inputs(only, day):
     Kiruvchi fayllar holati. Har element: key, title, needed (tanlangan rejimda kerakmi), ok, detail, warn.
     only: None / 'area' / 'details'; day: tanlangan sana (datetime) yoki None.
     """
-    prefixes = {"direct": config.DIRECT_PREFIXES, "area": config.AREA_PREFIXES,
+    prefixes = {"direct": config.DIRECT_PREFIXES, "nometer": config.NOMETER_PREFIXES, "area": config.AREA_PREFIXES,
                 "comm": config.COMMISSIONING_PREFIXES, "online": config.ONLINE_PREFIXES}
     out = []
     for key, title, group in INPUTS:

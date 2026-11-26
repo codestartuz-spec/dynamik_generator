@@ -80,7 +80,21 @@ def _csv_val(v):
     return v
 
 
-def build(archive_paths, poll_times, direct_set, out_path, ref, limit=None, log=print, csv_path=None, span=None):
+def nometer_bucket_values(days):
+    """
+    NoMeterData dagi kunlar bo'yicha qiymatlar: har BUCKETS ustuni uchun 1/0. Faqat config.NOMETER_BUCKET_NAMES
+    dagi ustunlar hisobga olinadi (qolganlari uchun 0). days None bo'lsa (hisoblagich faylda yo'q) hammasi 0.
+    """
+    values = []
+    for name, lo, hi in config.BUCKETS:
+        ok = (days is not None and name in config.NOMETER_BUCKET_NAMES
+              and (lo is None or days >= lo) and (hi is None or days <= hi))
+        values.append(1 if ok else 0)
+    return values
+
+
+def build(archive_paths, poll_times, direct_set, out_path, ref, limit=None, log=print, csv_path=None, span=None,
+          nometer_days=None):
     archives = [ArchiveFile(p) for p in archive_paths]
     for a in archives:
         if a.note:
@@ -127,7 +141,7 @@ def build(archive_paths, poll_times, direct_set, out_path, ref, limit=None, log=
     for i, name in enumerate(header):
         ws.write_string(0, i, name, f_head)
 
-    stats = {"rows": 0, "duplicates": 0, "poll_found": 0, "poll_missing": 0, "direct": 0,
+    stats = {"nometer_matched": 0, "rows": 0, "duplicates": 0, "poll_found": 0, "poll_missing": 0, "direct": 0,
              "geo": {"none": 0, "ok": 0, "fixed": 0, "blank": 0},
              "buckets": dict((n, 0) for n in bucket_names)}
     stats["files"] = []
@@ -188,6 +202,14 @@ def build(archive_paths, poll_times, direct_set, out_path, ref, limit=None, log=
                 else:
                     days = None
                 vals = bucket_values(poll, ref)
+                nm_days = nometer_days.get(key) if nometer_days is not None else None
+                if nometer_days is not None:
+                    # "2-7 kun" ... "90+ kun" NoMeterData dan; "0-2 kun" - yuqoridagi (Metering) hisobdan o'zgarishsiz
+                    nm_vals = nometer_bucket_values(nm_days)
+                    vals = [nm_vals[j] if bucket_names[j] in config.NOMETER_BUCKET_NAMES else v
+                            for j, v in enumerate(vals)]
+                    if nm_days is not None:
+                        stats["nometer_matched"] += 1
                 for j, v in enumerate(vals):
                     if v == 1:
                         ws.write_number(r, n_base + 2 + j, 1, f_center)
@@ -215,6 +237,8 @@ def build(archive_paths, poll_times, direct_set, out_path, ref, limit=None, log=
             if limit and r >= limit:
                 break
         stats["metering_not_in_archive"] = sum(1 for k in poll_times if k not in seen)
+        stats["nometer_not_in_archive"] = (sum(1 for k in nometer_days if k not in seen)
+                                           if nometer_days is not None else 0)
         ws.freeze_panes(1, 0)
         ws.autofilter(0, 0, r, len(header) - 1)
         if span:

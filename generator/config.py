@@ -90,11 +90,22 @@ EQUIPMENT_STATUS_MAP = {
 # "Obxod kuni" = d (bugun 0, kecha 1, ...).
 BUCKETS = [
     ("0-2 kun",   None, 2),
-    ("2-7 kun",   3,    7),
-    ("7-30 kun",  8,    30),
+    ("2-7 kun",   2,    6),
+    ("7-30 kun",  7,    30),
     ("30-90 kun", 31,   90),
     ("90+ kun",   91,   None),
 ]
+# --- NoMeterData fayli: "2-7 kun", "7-30 kun", "30-90 kun", "90+ kun" ustunlari SHU fayldan to'ldiriladi ---
+# Fayl nomi shu so'z bilan boshlansa bo'ldi (NoMeterData (2).xlsx ham mos). Bir nechta bo'lsa eng yangisi olinadi.
+NOMETER_PREFIXES = ["NoMeterData"]
+# Fayl SARLAVHA matni bo'yicha EMAS, katak joylashuvi bo'yicha o'qiladi (CAS tili o'zgarsa ham ishlaydi):
+NOMETER_METER_COL = "I"    # hisoblagich raqami (9-ustun)
+NOMETER_DAYS_COL = "M"     # oxirgi obxoddan beri o'tgan kunlar soni (13-ustun)
+# BUCKETS dagi qaysi ustunlar NoMeterData dan olinadi (qolgani - "0-2 kun" - MeteringDevicesReport dan, o'zgarmagan).
+# Qiymat shu ustunning BUCKETS dagi oralig'iga tushsa 1 yoziladi, tushmasa yoki hisoblagich faylda yo'q bo'lsa katak bo'sh.
+NOMETER_BUCKET_NAMES = ("2-7 kun", "7-30 kun", "30-90 kun", "90+ kun")
+NOMETER_MAX_DAYS = 36500   # shundan katta qiymat noto'g'ri deb o'tkazib yuboriladi (logda ogohlantiriladi)
+
 NO_VALUE = "-"   # (ishlatilmaydi: obxod vaqti yo'q bo'lsa katak bo'sh qoladi)
 # "Obxod kuni" ustunida obxod bugun bo'lsa 0 yoziladi; faqat obxod vaqti bo'lmasa katak bo'sh qoladi.
 # (0 ni ham bo'sh qoldirish uchun True qiling.)

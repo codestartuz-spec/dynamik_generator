@@ -25,7 +25,7 @@ import config
 import builder
 import progress
 from fsutil import list_xlsx, latest_report, clear_upload
-from sources import load_direct_meters, load_poll_times
+from sources import load_direct_meters, load_poll_times, load_no_meter_days
 
 
 DATE_FORMATS = ("%d.%m.%Y", "%d-%m-%Y", "%d/%m/%Y", "%d.%m.%y", "%d-%m-%y", "%d/%m/%y", "%Y-%m-%d", "%Y.%m.%d", "%Y/%m/%d")
@@ -95,6 +95,7 @@ def run_details(args, today, out_dir, span=None):
     archives = list_xlsx(config.ARCHIVE_DIR)
     meterings = list_xlsx(config.METERING_DIR)
     direct, direct_others = latest_report(config.FILE_DIR, config.DIRECT_PREFIXES)
+    nometer, nometer_others = latest_report(config.FILE_DIR, config.NOMETER_PREFIXES)
 
     missing = []
     if not archives:
@@ -103,6 +104,8 @@ def run_details(args, today, out_dir, span=None):
         missing.append("%s  (papkada .xlsx fayl yo'q)" % config.METERING_DIR)
     if direct is None:
         missing.append("%s  (%s*.xlsx topilmadi)" % (config.FILE_DIR, config.DIRECT_PREFIXES[0]))
+    if nometer is None:
+        missing.append("%s  (%s*.xlsx topilmadi)" % (config.FILE_DIR, config.NOMETER_PREFIXES[0]))
     if missing:
         log("XATO: quyidagi papka/fayllar topilmadi yoki bo'sh:")
         for m in missing:
@@ -123,10 +126,23 @@ def run_details(args, today, out_dir, span=None):
     direct_set = load_direct_meters(direct, log=log)
     log("   DirectMeter: %d ta hisoblagich" % len(direct_set))
 
-    span.at(0.03, "Metering o'qilmoqda")
+    span.at(0.03, "NoMeterData o'qilmoqda")
+    log("NoMeterData o'qilmoqda: %s" % nometer.name)
+    if nometer_others:
+        log("   DIQQAT: bir nechta NoMeterData fayli bor, eng yangisi olindi (olinmadi: %s)"
+            % ", ".join(o.name for o in nometer_others))
+    nometer_days, nm = load_no_meter_days(nometer, log=log)
+    log("   NoMeterData: %d ta hisoblagich (obxodsiz kunlar: %d dan %d gacha; ustunlar: %s - hisoblagich, %s - kunlar)"
+        % (nm["unique"], nm["min"], nm["max"], config.NOMETER_METER_COL, config.NOMETER_DAYS_COL))
+    if nm["duplicates"]:
+        log("   DIQQAT: NoMeterData da %d ta takroriy hisoblagich (kichik kun olindi)" % nm["duplicates"])
+    if nm["too_big"]:
+        log("   DIQQAT: NoMeterData da %d ta qatorda kun soni %d dan katta (o'tkazib yuborildi)"
+            % (nm["too_big"], config.NOMETER_MAX_DAYS))
+    span.at(0.08, "Metering o'qilmoqda")
     log("MeteringDevicesReport fayllari (%d ta) o'qilmoqda: %s" % (len(meterings), config.METERING_DIR))
     log("   (bir necha daqiqa ketishi mumkin)")
-    poll_times, warns = load_poll_times(meterings, log=log, span=span.sub(0.03, 0.42))
+    poll_times, warns = load_poll_times(meterings, log=log, span=span.sub(0.08, 0.42))
     log("   Metering jami: %d ta hisoblagich" % len(poll_times))
     for w in warns:
         log("   DIQQAT: " + w)
@@ -135,7 +151,7 @@ def run_details(args, today, out_dir, span=None):
     try:
         stats = builder.build(archives, poll_times, direct_set, out_path, ref,
                               limit=args.limit or None, log=log, csv_path=csv_path,
-                              span=span.sub(0.42, 1.0))
+                              span=span.sub(0.42, 1.0), nometer_days=nometer_days)
     except PermissionError:
         log("XATO: faylni yozib bo'lmadi. Excel da ochiq bo'lsa yoping: %s" % out_path)
         return 1
@@ -146,6 +162,10 @@ def run_details(args, today, out_dir, span=None):
     log("   Obxod vaqti topildi: %d, topilmadi ('-'): %d" % (stats["poll_found"], stats["poll_missing"]))
     for name, cnt in stats["buckets"].items():
         log("   %-10s: %d" % (name, cnt))
+    log("   NoMeterData bilan mos hisoblagichlar: %d (2-7 / 7-30 / 30-90 / 90+ kun ustunlari shundan)"
+        % stats["nometer_matched"])
+    if stats["nometer_not_in_archive"] and not args.limit:
+        log("   DIQQAT: NoMeterData da bor, lekin Archive da yo'q hisoblagichlar: %d" % stats["nometer_not_in_archive"])
     log("   DirectMeter = 1: %d" % stats["direct"])
     for col, cnt in stats["unmapped"].items():
         if cnt:
@@ -178,6 +198,8 @@ def precheck(only):
             problems.append("%s  (papkada .xlsx fayl yo'q)" % config.METERING_DIR)
         if latest_report(config.FILE_DIR, config.DIRECT_PREFIXES)[0] is None:
             problems.append("%s  (%s*.xlsx)" % (config.FILE_DIR, config.DIRECT_PREFIXES[0]))
+        if latest_report(config.FILE_DIR, config.NOMETER_PREFIXES)[0] is None:
+            problems.append("%s  (%s*.xlsx)" % (config.FILE_DIR, config.NOMETER_PREFIXES[0]))
     if only in (None, "area"):
         for prefixes in (config.AREA_PREFIXES, config.COMMISSIONING_PREFIXES, config.ONLINE_PREFIXES):
             if latest_report(config.FILE_DIR, prefixes)[0] is None:
