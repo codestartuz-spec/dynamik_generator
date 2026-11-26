@@ -8,7 +8,7 @@ Details_Qashqadaryo HETK generatori.
    DirectMeter.xlsx dan DirectMeter ustuni qo'shiladi (2-qoida).
 3) Koordinatalar Qashqadaryo hududiga tekshiriladi (o'rni almashganlari to'g'rilanadi, noto'g'rilari bo'sh).
 4) upload\\ ga ikkita fayl yoziladi: Details_Qashqadaryo HETK-<sana>.xlsx (ko'rish uchun)
-   va Details_Qashqadaryo HETK-<sana>.csv.gz (web ilovaga yuklash uchun).
+   va Details_Qashqadaryo HETK-<sana>.partNNN-of-MMM.csv.gz bo'laklari (har biri ~5 MB gacha) + .manifest.json.
 
 Test uchun:  python main.py --limit 5000
 """
@@ -157,7 +157,9 @@ def run_details(args, today, out_dir, span=None):
         return 1
 
     log("TAYYOR (Excel): %s" % out_path)
-    log("TAYYOR (CSV+gzip): %s  (%.1f MB)" % (csv_path, stats["csv_size"] / 1e6))
+    log("TAYYOR (CSV+gzip): %d ta bo'lak, jami %.1f MB  (papka: %s)"
+        % (len(stats["csv_parts"]), stats["csv_size"] / 1e6, csv_path.parent))
+    log("   Web ilovaga yuklang: *.part*-of-*.csv.gz fayllari va *.manifest.json")
     log("   Qatorlar: %d  (takroriy tashlab yuborilgan: %d)" % (stats["rows"], stats["duplicates"]))
     log("   Obxod vaqti topildi: %d, topilmadi ('-'): %d" % (stats["poll_found"], stats["poll_missing"]))
     for name, cnt in stats["buckets"].items():

@@ -2,6 +2,7 @@
 """Birlashgan Details_Qashqadaryo HETK faylini yig'ish va Excel hamda CSV(gzip) ga yozish."""
 import collections
 import csv
+from csvparts import PartedGzipCsv
 import gzip
 import math
 import os
@@ -123,12 +124,10 @@ def build(archive_paths, poll_times, direct_set, out_path, ref, limit=None, log=
         "strings_to_formulas": False,
         "strings_to_urls": False,
     })
-    csv_tmp = (str(csv_path) + ".tmp") if csv_path else None
-    csv_file = csv_w = None
+    csv_w = None
     if csv_path:
-        csv_file = gzip.open(csv_tmp, "wt", encoding="utf-8", newline="", compresslevel=config.CSV_GZIP_LEVEL)
-        csv_w = csv.writer(csv_file)
-        csv_w.writerow(header)
+        csv_w = PartedGzipCsv(csv_path, header, config.CSV_PART_BYTES, level=config.CSV_GZIP_LEVEL,
+                              meta={"report": "Details", "date": ref.strftime("%Y-%m-%d")})
     ws = wb.add_worksheet(config.OUTPUT_SHEET)
     f_head = wb.add_format({"bold": True, "bg_color": "#1F4E78", "font_color": "#FFFFFF",
                             "border": 1, "align": "center", "valign": "vcenter", "text_wrap": True})
@@ -244,29 +243,27 @@ def build(archive_paths, poll_times, direct_set, out_path, ref, limit=None, log=
         if span:
             span.at(0.98, "Excel fayli yopilmoqda")
         wb.close()
-        if csv_file is not None:
-            csv_file.close()
-            csv_file = None
     except BaseException:
         try:
             wb.close()
         except Exception:
             pass
-        if csv_file is not None:
-            try:
-                csv_file.close()
-            except Exception:
-                pass
-        for tp in (tmp_path, csv_tmp):
-            if tp and os.path.exists(tp):
-                os.remove(tp)
+        if csv_w is not None:
+            csv_w.abort()
+        if tmp_path and os.path.exists(tmp_path):
+            os.remove(tmp_path)
         raise
 
-    if csv_path:
-        os.replace(csv_tmp, str(csv_path))
-        stats["csv_path"] = str(csv_path)
-        stats["csv_size"] = os.path.getsize(str(csv_path))
-        log("  CSV tayyor: %s" % csv_path)
+    if csv_w is not None:
+        parts, manifest = csv_w.finish()
+        stats["csv_parts"] = parts
+        stats["csv_manifest"] = str(manifest)
+        stats["csv_size"] = sum(p["bytes"] for p in parts)
+        log("  CSV tayyor: %d ta bo'lak (har biri <= %.1f MB), manifest: %s"
+            % (len(parts), max(p["bytes"] for p in parts) / 1e6, manifest.name))
+        for p in parts:
+            if p["bytes"] > config.CSV_PART_HARD_LIMIT:
+                log("  DIQQAT: %s hajmi %.2f MB (5 MB dan katta)" % (p["file"], p["bytes"] / 1e6))
     os.replace(tmp_path, str(out_path))
     if span:
         span.at(1.0, "Details tayyor")

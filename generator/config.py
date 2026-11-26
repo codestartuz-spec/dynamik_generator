@@ -45,6 +45,10 @@ CSV_NAME = "Details_Qashqadaryo HETK-{date}.csv.gz"
 CSV_EMPTY = ""                              # bo'sh qiymat CSV da bo'sh qoldiriladi (Excelda '-')
 CSV_DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"   # obxod vaqti formati
 CSV_GZIP_LEVEL = 6
+# Details CSV yuklash uchun ~5 MB dan oshmaydigan mustaqil bo'laklarga bo'linadi (sekin internetda yuklash oson bo'lishi uchun).
+# Bo'lak shu hajmga yetganda yopiladi (zlib buferi tufayli ~100 KB gacha oshishi mumkin) - 5 MB dan ancha past turadi.
+CSV_PART_BYTES = 4_500_000
+CSV_PART_HARD_LIMIT = 5_000_000   # bundan katta bo'lak chiqsa, logda ogohlantiriladi
 
 # --- Ustunlar tilga bog'liq emas ---------------------------------------------
 # Manba fayllardagi ustunlar nomi CAS tiliga qarab o'zgarishi mumkin, shuning uchun ular nomi bilan emas,
@@ -83,8 +87,8 @@ EQUIPMENT_STATUS_MAP = {
 # Obxod SANA bo'yicha hisoblanadi (soat e'tiborga olinmaydi): d = (generatsiya sanasi - oxirgi obxod sanasi), kunlarda.
 # (ustun nomi, d pastki, d yuqori)  ->  pastki <= d <= yuqori  (ikkala chegara ham kiradi)
 #   0-2 kun   : d = 0, 1, 2          (kelajakdagi sana ham shu yerga)
-#   2-7 kun   : d = 3 ... 7
-#   7-30 kun  : d = 8 ... 30
+#   2-7 kun   : d = 2 ... 6   (2 <= d < 7; NoMeterData dan)
+#   7-30 kun  : d = 7 ... 30
 #   30-90 kun : d = 31 ... 90
 #   90+ kun   : d >= 91
 # "Obxod kuni" = d (bugun 0, kecha 1, ...).
